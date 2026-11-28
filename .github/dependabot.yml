@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories: ["/", "/macos"]
+    schedule:
+      interval: monthly
+    groups:
+      cargo:
+        patterns: ["*"]
+        exclude-patterns: ["ironrdp*"]   # pinned to one git rev on purpose
+    open-pull-requests-limit: 3
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
