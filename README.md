@@ -6,6 +6,7 @@
 
 *by [c1t1zen](https://github.com/c1t1zen1)*
 
+[![CI](https://github.com/c1t1zen1/RDP_Launcher/actions/workflows/ci.yml/badge.svg)](https://github.com/c1t1zen1/RDP_Launcher/actions/workflows/ci.yml)
 ![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS%20v1.1.0-testing-orange?logo=apple&logoColor=white)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-DEA584?logo=rust&logoColor=black)
