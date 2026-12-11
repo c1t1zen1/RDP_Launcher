@@ -74,6 +74,7 @@ define_class!(
 
         #[unsafe(method(windowDidBecomeKey:))]
         fn window_did_become_key(&self, _notification: &NSNotification) {
+            crate::session::clipboard::sync_now();
             if self.ivars().cover_displays.get() {
                 set_presentation(MainThreadMarker::from(self), true);
             }
