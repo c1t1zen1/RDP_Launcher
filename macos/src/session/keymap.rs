@@ -1,7 +1,21 @@
 //! macOS virtual keycodes → RDP (PC set-1) scancodes, plus the ⌘-key rules:
-//! ⌘+key sends Ctrl+key, tapping ⌘ alone sends the Windows key.
+//! ⌘+key sends Ctrl+key (or Win+key when "Command Key Sends Windows Key" is on),
+//! tapping ⌘ alone sends the Windows key.
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ironrdp_input::{Operation, Scancode};
+
+/// App-wide choice: does ⌘ act as the Windows key (true) or as Ctrl (false)?
+static COMMAND_AS_WINDOWS: AtomicBool = AtomicBool::new(false);
+
+pub fn command_as_windows() -> bool {
+    COMMAND_AS_WINDOWS.load(Ordering::Relaxed)
+}
+
+pub fn set_command_as_windows(on: bool) {
+    COMMAND_AS_WINDOWS.store(on, Ordering::Relaxed);
+}
 
 pub const KC_CMD_L: u16 = 0x37;
 pub const KC_CMD_R: u16 = 0x36;
@@ -154,16 +168,30 @@ fn is_cmd(keycode: u16) -> bool {
 }
 
 /// Turns AppKit key events into RDP key operations, applying the ⌘ rules.
+///
+/// ⌘ itself is never sent when pressed: the modifier it stands for (Ctrl, or the
+/// Windows key) goes down only once another key is pressed with it. So ⌘Tab or a
+/// focus change never leaves a stray Ctrl or Start menu on the remote.
 #[derive(Debug, Default)]
 pub struct KeyTranslator {
     cmd_down: bool,
     cmd_used: bool,
-    ctrl_injected: bool,
+    /// The modifier sent for ⌘ and still held on the remote.
+    injected: Option<Scancode>,
+    /// ⌘+key means Win+key instead of Ctrl+key (latched when ⌘ goes down).
+    cmd_as_win: bool,
 }
 
 impl KeyTranslator {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Choose what ⌘+key sends from the next ⌘ press on: Win+key (true) or Ctrl+key.
+    pub fn set_command_as_windows(&mut self, on: bool) {
+        if !self.cmd_down {
+            self.cmd_as_win = on;
+        }
     }
 
     pub fn key_down(&mut self, keycode: u16) -> Vec<Operation> {
@@ -173,9 +201,10 @@ impl KeyTranslator {
         let mut ops = Vec::with_capacity(2);
         if self.cmd_down {
             self.cmd_used = true;
-            if !self.ctrl_injected {
-                self.ctrl_injected = true;
-                ops.push(Operation::KeyPressed(SC_LCTRL));
+            if self.injected.is_none() {
+                let m = if self.cmd_as_win { SC_LWIN } else { SC_LCTRL };
+                self.injected = Some(m);
+                ops.push(Operation::KeyPressed(m));
             }
         }
         ops.push(Operation::KeyPressed(sc));
@@ -198,8 +227,8 @@ impl KeyTranslator {
             } else if !self.cmd_down {
                 Vec::new()
             } else {
-                let ops = if self.ctrl_injected {
-                    vec![Operation::KeyReleased(SC_LCTRL)]
+                let ops = if let Some(m) = self.injected {
+                    vec![Operation::KeyReleased(m)]
                 } else if !self.cmd_used {
                     windows_key()
                 } else {
@@ -222,7 +251,7 @@ impl KeyTranslator {
 
     /// Forget ⌘ state (the window lost focus; the remote side is released separately).
     pub fn reset(&mut self) {
-        *self = Self::default();
+        *self = Self { cmd_as_win: self.cmd_as_win, ..Self::default() };
     }
 }
 
@@ -274,6 +303,31 @@ pub fn ctrl_alt_del() -> Vec<Operation> {
 pub fn windows_key() -> Vec<Operation> {
     vec![Operation::KeyPressed(SC_LWIN), Operation::KeyReleased(SC_LWIN)]
 }
+
+/// Win+`scancode` (a plain, non-extended set-1 code), pressed and released.
+pub fn windows_combo(scancode: u8) -> Vec<Operation> {
+    let key = plain(scancode);
+    vec![
+        Operation::KeyPressed(SC_LWIN),
+        Operation::KeyPressed(key),
+        Operation::KeyReleased(key),
+        Operation::KeyReleased(SC_LWIN),
+    ]
+}
+
+/// The Session ▸ Windows Shortcuts menu: (title, set-1 scancode of the letter key).
+pub const WINDOWS_SHORTCUTS: &[(&str, u8)] = &[
+    ("Win+D  Show Desktop", 0x20),
+    ("Win+E  File Explorer", 0x12),
+    ("Win+R  Run", 0x13),
+    ("Win+X  Quick Link Menu", 0x2D),
+    ("Win+I  Settings", 0x17),
+    ("Win+S  Search", 0x1F),
+    ("Win+A  Quick Settings", 0x1E),
+    ("Win+V  Clipboard History", 0x2F),
+    ("Win+Tab  Task View", 0x0F),
+    ("Win+L  Lock", 0x26),
+];
 
 #[cfg(test)]
 mod tests {
@@ -414,6 +468,73 @@ mod tests {
         assert!(!is_mac_shortcut(0x08, false, false)); // ⌘C → Ctrl+C
         assert!(!is_mac_shortcut(0x0D, false, false)); // ⌘W → Ctrl+W
         assert!(!is_mac_shortcut(0x03, false, false)); // ⌘F → Ctrl+F
+    }
+
+    #[test]
+    fn cmd_d_sends_win_d_in_windows_mode() {
+        let mut t = KeyTranslator::new();
+        t.set_command_as_windows(true);
+        assert!(t.modifier_changed(KC_CMD_L, true).is_empty()); // nothing until a key joins
+        assert_eq!(k(t.key_down(0x02)), vec![(true, LWIN), (true, 0x20)]);
+        assert_eq!(k(t.key_up(0x02)), vec![(false, 0x20)]);
+        assert_eq!(k(t.modifier_changed(KC_CMD_L, false)), vec![(false, LWIN)]);
+    }
+
+    #[test]
+    fn cmd_with_two_keys_presses_win_once() {
+        let mut t = KeyTranslator::new();
+        t.set_command_as_windows(true);
+        t.modifier_changed(KC_CMD_R, true);
+        let mut all = k(t.key_down(0x0E)); // E
+        all.extend(k(t.key_up(0x0E)));
+        all.extend(k(t.key_down(0x02))); // D
+        assert_eq!(all.iter().filter(|e| **e == (true, LWIN)).count(), 1);
+        assert!(!all.contains(&(true, LCTRL)));
+    }
+
+    #[test]
+    fn tapping_cmd_alone_still_sends_windows_key_in_windows_mode() {
+        let mut t = KeyTranslator::new();
+        t.set_command_as_windows(true);
+        t.modifier_changed(KC_CMD_L, true);
+        assert_eq!(k(t.modifier_changed(KC_CMD_L, false)), vec![(true, LWIN), (false, LWIN)]);
+    }
+
+    #[test]
+    fn mode_change_while_cmd_held_waits_for_release() {
+        let mut t = KeyTranslator::new();
+        t.modifier_changed(KC_CMD_L, true);
+        t.set_command_as_windows(true); // ignored: ⌘ is down in Ctrl mode
+        assert_eq!(k(t.key_down(0x08)), vec![(true, LCTRL), (true, 0x2E)]);
+        assert_eq!(k(t.modifier_changed(KC_CMD_L, false)), vec![(false, LCTRL)]);
+        t.set_command_as_windows(true);
+        t.modifier_changed(KC_CMD_L, true);
+        assert_eq!(k(t.key_down(0x08)), vec![(true, LWIN), (true, 0x2E)]);
+    }
+
+    #[test]
+    fn reset_keeps_the_mode() {
+        let mut t = KeyTranslator::new();
+        t.set_command_as_windows(true);
+        t.reset();
+        t.modifier_changed(KC_CMD_L, true);
+        assert_eq!(k(t.key_down(0x02)), vec![(true, LWIN), (true, 0x20)]);
+    }
+
+    #[test]
+    fn windows_combo_wraps_the_key_in_win() {
+        assert_eq!(k(windows_combo(0x20)), vec![(true, LWIN), (true, 0x20), (false, 0x20), (false, LWIN)]);
+    }
+
+    #[test]
+    fn windows_shortcut_menu_keys_are_the_right_letters() {
+        // Each title's letter maps (by physical position) to the scancode listed for it.
+        let letters = [("D", 0x02u16), ("E", 0x0E), ("R", 0x0F), ("X", 0x07), ("I", 0x22), ("S", 0x01), ("A", 0x00), ("V", 0x09), ("Tab", 0x30), ("L", 0x25)];
+        for (title, code) in WINDOWS_SHORTCUTS {
+            let key = title.trim_start_matches("Win+").split_whitespace().next().unwrap();
+            let mac = letters.iter().find(|(l, _)| *l == key).unwrap().1;
+            assert_eq!(scancode_for_keycode(mac).map(|s| s.as_u16()), Some(u16::from(*code)), "{title}");
+        }
     }
 
     #[test]

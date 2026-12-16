@@ -7,7 +7,7 @@
 *by [c1t1zen](https://github.com/c1t1zen1)*
 
 ![macOS](https://img.shields.io/badge/platform-macOS%2013%2B%20·%20Apple%20Silicon-000000?logo=apple&logoColor=white)
-![Version](https://img.shields.io/badge/version-1.1.0%20·%20testing-orange)
+![Version](https://img.shields.io/badge/version-1.2.0%20·%20testing-orange)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-DEA584?logo=rust&logoColor=black)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -15,7 +15,7 @@
 
 ---
 
-> **⚠️ Testing phase.** RDP Launcher for Mac (v1.1.0) is still being tested. Expect some
+> **⚠️ Testing phase.** RDP Launcher for Mac (v1.2.0) is still being tested. Expect some
 > rough edges, and please [open an issue](https://github.com/c1t1zen1/RDP_Launcher/issues)
 > if something doesn't work.
 
@@ -38,9 +38,14 @@ Desktop client, so this one carries its own, built on the pure-Rust
 - **Copy & paste** text both ways between the Mac and the remote computer.
 - **Remote sound** plays on the Mac.
 - **Shared folder** — pick a Mac folder; it appears on the remote PC as "*Folder* on Mac".
-- **Session menu** — Toggle Full Screen (⌃⌘F), Send Ctrl+Alt+Del, Send Windows Key, Disconnect (⇧⌘W).
+- **Session menu** — Toggle Full Screen (⌃⌘F), Send Ctrl+Alt+Del, Send Windows Key,
+  Send Windows Shortcut (Win+D, Win+E, Win+R, Win+X, Win+I, Win+S, Win+A, Win+V, Win+Tab, Win+L),
+  Command Key Sends Windows Key, Disconnect (⇧⌘W).
 - **Mac-friendly keyboard** — ⌘C/⌘V/⌘Z… act as Ctrl+C/V/Z… remotely; tap ⌘ alone for the
   Windows key; ⌥ is Alt. ⌘Tab, ⌘Space, ⌃⌘F and ⌘Q stay with the Mac.
+- **⌘ as the Windows key (optional)** — turn on Session ▸ Command Key Sends Windows Key and
+  ⌘D, ⌘E, ⌘R, ⌘←/→… go to Windows as Win+D, Win+E, Win+R, Win+←/→…; press Control for
+  Ctrl+C/Ctrl+V while it is on. The setting is remembered between launches.
 - **Launcher parity with Windows** — ✏️ 📋 🗑 on every button, right-click menu, animated drag
   to reorder, always-on-top pin, About/manual, tooltips, and a menu-bar icon.
 - Works with **Windows** (Network Level Authentication) and **Linux/xrdp** servers, including
@@ -61,8 +66,8 @@ A Windows `connections.json` can be copied over and loads as-is (passwords must 
 
 ## 📦 Install
 
-1. Download `RDP-Launcher-1.1.0.dmg` from the
-   [macOS v1.1.0 release](https://github.com/c1t1zen1/RDP_Launcher/releases/tag/macos-v1.1.0)
+1. Download `RDP-Launcher-1.2.0.dmg` from the
+   [macOS v1.2.0 release](https://github.com/c1t1zen1/RDP_Launcher/releases/tag/macos-v1.2.0)
    (or build it yourself, below).
 2. Open the `.dmg` and drag **RDP Launcher** into **Applications**.
 3. Start it from Launchpad or Spotlight.
@@ -90,7 +95,7 @@ Output:
 
 ```
 macos/dist/RDP Launcher.app
-macos/dist/RDP-Launcher-1.1.0.dmg
+macos/dist/RDP-Launcher-1.2.0.dmg
 ```
 
 `./scripts/make-icon.sh` regenerates `resources/AppIcon.icns` (and `../assets/app.ico`) from the SVGs in `../assets/icon/`.

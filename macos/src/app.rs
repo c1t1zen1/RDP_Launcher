@@ -7,7 +7,7 @@ use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSApplicationTerminateReply, NSEventModifierFlags,
-    NSMenu, NSMenuItem,
+    NSControlStateValueOff, NSControlStateValueOn, NSMenu, NSMenuItem,
 };
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSString};
 
@@ -99,6 +99,21 @@ define_class!(
         fn show_about(&self, _sender: Option<&objc2::runtime::AnyObject>) {
             crate::launcher::about::show(MainThreadMarker::from(self));
         }
+
+        #[unsafe(method(toggleCommandAsWindowsKey:))]
+        fn toggle_command_as_windows_key(&self, _sender: Option<&objc2::runtime::AnyObject>) {
+            crate::controller::set_command_as_windows_key(!crate::session::keymap::command_as_windows());
+        }
+
+        /// Keeps the checkmark on Session ▸ Command Key Sends Windows Key current.
+        #[unsafe(method(validateMenuItem:))]
+        fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
+            if item.action() == Some(sel!(toggleCommandAsWindowsKey:)) {
+                let on = crate::session::keymap::command_as_windows();
+                item.setState(if on { NSControlStateValueOn } else { NSControlStateValueOff });
+            }
+            true
+        }
     }
 );
 
@@ -166,6 +181,17 @@ fn build_main_menu(mtm: MainThreadMarker, app: &NSApplication, delegate: &AppDel
     full_screen.setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Control);
     let disconnect = item(mtm, "Disconnect", Some(sel!(disconnectSession:)), "w");
     disconnect.setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Shift);
+    let cmd_as_win = item(mtm, "Command Key Sends Windows Key", Some(sel!(toggleCommandAsWindowsKey:)), "");
+    unsafe { cmd_as_win.setTarget(Some(delegate)) };
+    let win_shortcuts: Vec<Retained<NSMenuItem>> = crate::session::keymap::WINDOWS_SHORTCUTS
+        .iter()
+        .map(|(title, code)| {
+            let i = item(mtm, title, Some(sel!(sendWindowsShortcut:)), "");
+            i.setTag(isize::from(*code));
+            i
+        })
+        .collect();
+    let (win_item, _) = submenu(mtm, "Send Windows Shortcut", &win_shortcuts);
     let (session_item, _) = submenu(
         mtm,
         "Session",
@@ -174,6 +200,9 @@ fn build_main_menu(mtm: MainThreadMarker, app: &NSApplication, delegate: &AppDel
             NSMenuItem::separatorItem(mtm),
             item(mtm, "Send Ctrl+Alt+Del", Some(sel!(sendCtrlAltDel:)), ""),
             item(mtm, "Send Windows Key", Some(sel!(sendWindowsKey:)), ""),
+            win_item,
+            NSMenuItem::separatorItem(mtm),
+            cmd_as_win,
             NSMenuItem::separatorItem(mtm),
             disconnect,
         ],

@@ -126,6 +126,7 @@ pub fn start(mtm: MainThreadMarker) {
     let conns = store.load_connections();
     let settings = store.load_settings();
     let pinned = settings.always_on_top;
+    crate::session::keymap::set_command_as_windows(settings.command_as_windows_key);
     STATE.with(|s| *s.borrow_mut() = Some(AppState { store, conns, settings, launcher: None, status_item: None }));
 
     SessionManager::install(
@@ -290,6 +291,17 @@ fn reordered(from: usize, to: usize) {
 fn pin_changed(on: bool) {
     with_state(|s| {
         s.settings.always_on_top = on;
+        if let Err(e) = s.store.save_settings(&s.settings) {
+            tracing::error!(error = %e, "could not save settings");
+        }
+    });
+}
+
+/// Session ▸ Command Key Sends Windows Key was toggled.
+pub fn set_command_as_windows_key(on: bool) {
+    crate::session::keymap::set_command_as_windows(on);
+    with_state(|s| {
+        s.settings.command_as_windows_key = on;
         if let Err(e) = s.store.save_settings(&s.settings) {
             tracing::error!(error = %e, "could not save settings");
         }

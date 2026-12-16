@@ -118,12 +118,15 @@ define_class!(
         fn flags_changed(&self, event: &NSEvent) {
             let code = event.keyCode();
             let pressed = code == KC_CAPS || keymap::modifier_is_down(code, event.modifierFlags().0 as u64);
-            let ops = self.ivars().translator.borrow_mut().modifier_changed(code, pressed);
+            let mut t = self.ivars().translator.borrow_mut();
+            t.set_command_as_windows(keymap::command_as_windows());
+            let ops = t.modifier_changed(code, pressed);
+            drop(t);
             self.ivars().handle.send_operations(ops);
         }
 
         /// ⌘-combinations arrive here instead of `keyDown:`. Everything except the app's
-        /// reserved shortcuts goes to the remote (as Ctrl+key). AppKit never sends `keyUp:`
+        /// reserved shortcuts goes to the remote (as Ctrl+key, or Win+key). AppKit never sends `keyUp:`
         /// while ⌘ is held, so the key is pressed and released here.
         #[unsafe(method(performKeyEquivalent:))]
         fn perform_key_equivalent(&self, event: &NSEvent) -> bool {
@@ -163,6 +166,16 @@ define_class!(
         #[unsafe(method(sendWindowsKey:))]
         fn send_windows_key(&self, _sender: Option<&AnyObject>) {
             self.ivars().handle.send_operations(keymap::windows_key());
+        }
+
+        /// Session ▸ Windows Shortcuts: the item's tag is the letter key's set-1 scancode.
+        #[unsafe(method(sendWindowsShortcut:))]
+        fn send_windows_shortcut(&self, sender: Option<&AnyObject>) {
+            let Some(sender) = sender else { return };
+            let tag: isize = unsafe { msg_send![sender, tag] };
+            if let Ok(code) = u8::try_from(tag) {
+                self.ivars().handle.send_operations(keymap::windows_combo(code));
+            }
         }
 
         #[unsafe(method(disconnectSession:))]

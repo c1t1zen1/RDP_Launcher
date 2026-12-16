@@ -148,11 +148,14 @@ pub fn split_username(input: &str) -> (String, Option<String>) {
 pub struct Settings {
     #[serde(default = "default_true")]
     pub always_on_top: bool,
+    /// In sessions, ⌘ acts as the Windows key (⌘D → Win+D) instead of Ctrl (⌘C → Ctrl+C).
+    #[serde(default)]
+    pub command_as_windows_key: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { always_on_top: true }
+        Settings { always_on_top: true, command_as_windows_key: false }
     }
 }
 
@@ -337,13 +340,22 @@ mod tests {
     #[test]
     fn settings_default_always_on_top() {
         let (_dir, store) = store();
-        assert_eq!(store.load_settings(), Settings { always_on_top: true });
+        assert_eq!(store.load_settings(), Settings { always_on_top: true, command_as_windows_key: false });
+    }
+
+    #[test]
+    fn settings_from_older_version_default_command_to_ctrl() {
+        let (dir, store) = store();
+        fs::create_dir_all(dir.path()).unwrap();
+        fs::write(dir.path().join(SETTINGS_FILE), r#"{"always_on_top": false}"#).unwrap();
+        assert_eq!(store.load_settings(), Settings { always_on_top: false, command_as_windows_key: false });
     }
 
     #[test]
     fn settings_round_trip() {
         let (_dir, store) = store();
-        store.save_settings(&Settings { always_on_top: false }).unwrap();
-        assert_eq!(store.load_settings(), Settings { always_on_top: false });
+        let s = Settings { always_on_top: false, command_as_windows_key: true };
+        store.save_settings(&s).unwrap();
+        assert_eq!(store.load_settings(), s);
     }
 }
