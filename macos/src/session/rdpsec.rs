@@ -6,7 +6,7 @@ use anyhow::{bail, ensure, Context as _};
 use ironrdp_pdu::gcc::EncryptionMethod;
 use md5::{Digest as _, Md5};
 use num_bigint::BigUint;
-use sha1::Sha1;
+use sha1::{Digest as _, Sha1};
 
 // Basic Security Header flags (MS-RDPBCGR 2.2.8.1.1.2.1).
 pub const SEC_EXCHANGE_PKT: u16 = 0x0001;

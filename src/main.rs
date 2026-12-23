@@ -9,6 +9,7 @@ use std::ptr::{addr_of_mut, null, null_mut};
 
 use serde::{Deserialize, Serialize};
 
+use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Security::Cryptography::*;
@@ -340,13 +341,13 @@ unsafe fn spawn(cmdline: &str, hide: bool, wait: bool) -> HANDLE {
         &mut pi,
     );
     if ok == 0 {
-        return 0;
+        return null_mut();
     }
     CloseHandle(pi.hThread);
     if wait {
         WaitForSingleObject(pi.hProcess, 10_000);
         CloseHandle(pi.hProcess);
-        return 0;
+        return null_mut();
     }
     pi.hProcess
 }
@@ -400,9 +401,9 @@ unsafe fn find_rdp_window(c: &Connection) -> Option<HWND> {
             tokens.push(t.to_string());
         }
     }
-    let mut ctx = FindRdpContext { tokens, hwnd: 0 };
+    let mut ctx = FindRdpContext { tokens, hwnd: null_mut() };
     EnumWindows(Some(find_rdp_enum_proc), &mut ctx as *mut _ as LPARAM);
-    if ctx.hwnd != 0 {
+    if !ctx.hwnd.is_null() {
         Some(ctx.hwnd)
     } else {
         None
@@ -428,13 +429,13 @@ unsafe fn focus_existing_rdp(idx: usize) -> bool {
 
 unsafe fn is_process_active(idx: usize) -> bool {
     let a = app();
-    if idx >= a.procs.len() || a.procs[idx] == 0 {
+    if idx >= a.procs.len() || a.procs[idx].is_null() {
         return false;
     }
     let h = a.procs[idx];
     if WaitForSingleObject(h, 0) == WAIT_OBJECT_0 {
         CloseHandle(h);
-        a.procs[idx] = 0;
+        a.procs[idx] = null_mut();
         if idx < a.buttons.len() {
             InvalidateRect(a.buttons[idx], null(), 1);
         }
@@ -507,7 +508,7 @@ fn rebuild_buttons() {
         };
     }
     a.buttons.clear();
-    a.procs.resize(a.conns.len(), 0);
+    a.procs.resize(a.conns.len(), null_mut());
     for (i, _) in a.conns.iter().enumerate() {
         let hb = unsafe {
             CreateWindowExW(
@@ -622,7 +623,7 @@ fn anim_tick() {
             DeferWindowPos(
                 hdwp,
                 a.buttons[i],
-                0,
+                null_mut(),
                 MARGIN,
                 a.ys[i].round() as i32,
                 bw,
@@ -678,7 +679,7 @@ fn autosize_window() {
     unsafe {
         SetWindowPos(
             a.hwnd,
-            0,
+            null_mut(),
             0,
             0,
             rc.right - rc.left,
@@ -737,7 +738,7 @@ fn tip_struct_size() -> u32 {
 
 unsafe fn tip_for_hwnd(target: HWND, text: &str) {
     let a = app();
-    if a.tooltip == 0 || target == 0 {
+    if a.tooltip.is_null() || target.is_null() {
         return;
     }
     let mut buf = w(text);
@@ -758,7 +759,7 @@ unsafe fn tip_for_hwnd(target: HWND, text: &str) {
 
 unsafe fn tip_for_rect(target: HWND, id: usize, rect: RECT, text: &str) {
     let a = app();
-    if a.tooltip == 0 || target == 0 {
+    if a.tooltip.is_null() || target.is_null() {
         return;
     }
     let mut buf = w(text);
@@ -780,7 +781,7 @@ unsafe fn tip_for_rect(target: HWND, id: usize, rect: RECT, text: &str) {
 
 unsafe fn tip_set_rect(target: HWND, id: usize, rect: RECT) {
     let a = app();
-    if a.tooltip == 0 || target == 0 {
+    if a.tooltip.is_null() || target.is_null() {
         return;
     }
     let mut ti: TTTOOLINFOW = zeroed();
@@ -798,7 +799,7 @@ unsafe fn tip_set_rect(target: HWND, id: usize, rect: RECT) {
 
 unsafe fn tip_set_text(target: HWND, text: &str) {
     let a = app();
-    if a.tooltip == 0 || target == 0 {
+    if a.tooltip.is_null() || target.is_null() {
         return;
     }
     let mut buf = w(text);
@@ -819,7 +820,7 @@ unsafe fn tip_set_text(target: HWND, text: &str) {
 
 unsafe fn tip_remove_all(target: HWND) {
     let a = app();
-    if a.tooltip == 0 || target == 0 {
+    if a.tooltip.is_null() || target.is_null() {
         return;
     }
     for id in [TIP_BODY, TIP_EDIT, TIP_DUP, TIP_DEL, TIP_GRIP] {
@@ -976,7 +977,7 @@ unsafe fn draw_button(dis: &DRAWITEMSTRUCT) {
             None => return,
         }
     };
-    let active = !is_plus && idx < a.procs.len() && a.procs[idx] != 0;
+    let active = !is_plus && idx < a.procs.len() && !a.procs[idx].is_null();
 
     // colors packed as 0xRRGGBB for gradient helper
     let (top, bot, border, text_col) = if active {
@@ -1188,7 +1189,7 @@ unsafe extern "system" fn flat_subclass_proc(
             if a.hot != hwnd {
                 let prev = a.hot;
                 a.hot = hwnd;
-                if prev != 0 {
+                if !prev.is_null() {
                     InvalidateRect(prev, null(), 1);
                 }
                 InvalidateRect(hwnd, null(), 1);
@@ -1203,7 +1204,7 @@ unsafe extern "system" fn flat_subclass_proc(
         WM_MOUSELEAVE => {
             let a = app();
             if a.hot == hwnd {
-                a.hot = 0;
+                a.hot = null_mut();
                 InvalidateRect(hwnd, null(), 1);
             }
         }
@@ -1264,11 +1265,11 @@ unsafe extern "system" fn btn_subclass_proc(
         WM_SETCURSOR => {
             let (pt, rc) = cursor_and_rect(hwnd);
             if pt.x >= rc.right - HANDLE_W && pt.y >= 0 && pt.y <= rc.bottom {
-                SetCursor(LoadCursorW(0, IDC_SIZENS));
+                SetCursor(LoadCursorW(null_mut(), IDC_SIZENS));
                 return 1;
             }
             if icon_rects(&rc).iter().any(|r| pt_in(&pt, r)) {
-                SetCursor(LoadCursorW(0, IDC_HAND));
+                SetCursor(LoadCursorW(null_mut(), IDC_HAND));
                 return 1;
             }
         }
@@ -1293,7 +1294,7 @@ unsafe extern "system" fn btn_subclass_proc(
                     SetCapture(hwnd);
                     SetWindowPos(
                         hwnd,
-                        0, // HWND_TOP: dragged button floats above siblings
+                        null_mut(), // HWND_TOP: dragged button floats above siblings
                         0,
                         0,
                         0,
@@ -1321,7 +1322,7 @@ unsafe extern "system" fn btn_subclass_proc(
                     let y = (pt.y - d.grab_dy).clamp(min_y, max_y);
                     SetWindowPos(
                         hwnd,
-                        0,
+                        null_mut(),
                         MARGIN,
                         y,
                         bw,
@@ -1516,7 +1517,7 @@ fn show_edit_dialog(initial: Connection, title: &str) -> Option<Connection> {
     let a = app();
     unsafe {
         (*addr_of_mut!(DLG)) = Some(DlgState {
-            hwnd: 0,
+            hwnd: null_mut(),
             done: false,
             result: None,
             initial,
@@ -1556,7 +1557,7 @@ fn show_edit_dialog(initial: Connection, title: &str) -> Option<Connection> {
         ShowWindow(hdlg, SW_SHOW);
 
         let mut msg: MSG = zeroed();
-        while !dlg().done && GetMessageW(&mut msg, 0, 0, 0) > 0 {
+        while !dlg().done && GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             if IsDialogMessageW(hdlg, &msg) == 0 {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
@@ -1643,7 +1644,7 @@ unsafe fn show_tray_menu() {
 }
 
 // ---------- about window / user manual ----------
-static mut ABOUT_HWND: HWND = 0;
+static mut ABOUT_HWND: HWND = null_mut();
 
 fn manual_text() -> String {
     let lines: Vec<String> = vec![
@@ -1834,7 +1835,7 @@ unsafe extern "system" fn about_proc(
             0
         }
         WM_DESTROY => {
-            ABOUT_HWND = 0;
+            ABOUT_HWND = null_mut();
             0
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
@@ -1843,7 +1844,7 @@ unsafe extern "system" fn about_proc(
 
 unsafe fn show_about(_hwnd: HWND) {
     let a = app();
-    if ABOUT_HWND != 0 {
+    if !ABOUT_HWND.is_null() {
         ShowWindow(ABOUT_HWND, SW_SHOW);
         SetForegroundWindow(ABOUT_HWND);
         return;
@@ -1872,7 +1873,7 @@ unsafe fn show_about(_hwnd: HWND) {
         y,
         rc.right - rc.left,
         rc.bottom - rc.top,
-        0,
+        null_mut(),
         0 as HMENU,
         a.hinst,
         null(),
@@ -1933,7 +1934,7 @@ fn do_action(idx: usize, action: usize) {
             let mut cp = a.conns[idx].clone();
             cp.name = format!("{} (copy)", cp.name);
             a.conns.insert(idx + 1, cp);
-            a.procs.insert(idx + 1, 0);
+            a.procs.insert(idx + 1, null_mut());
             save_config();
             rebuild_buttons();
         }
@@ -1947,7 +1948,7 @@ fn do_action(idx: usize, action: usize) {
                     MB_YESNO | MB_ICONQUESTION,
                 ) == IDYES
                 {
-                    if a.procs[idx] != 0 {
+                    if !a.procs[idx].is_null() {
                         CloseHandle(a.procs[idx]);
                     }
                     a.conns.remove(idx);
@@ -1970,7 +1971,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 if src == app().plus_btn {
                     if let Some(c) = show_edit_dialog(Connection::default(), "New Connection") {
                         app().conns.push(c);
-                        app().procs.push(0);
+                        app().procs.push(null_mut());
                         save_config();
                         rebuild_buttons();
                     }
@@ -2017,9 +2018,9 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             if wparam == TIMER_POLL {
                 let a = app();
                 for i in 0..a.procs.len() {
-                    if a.procs[i] != 0 && WaitForSingleObject(a.procs[i], 0) == WAIT_OBJECT_0 {
+                    if !a.procs[i].is_null() && WaitForSingleObject(a.procs[i], 0) == WAIT_OBJECT_0 {
                         CloseHandle(a.procs[i]);
-                        a.procs[i] = 0;
+                        a.procs[i] = null_mut();
                         if i < a.buttons.len() {
                             InvalidateRect(a.buttons[i], null(), 1);
                         }
@@ -2135,8 +2136,8 @@ fn main() {
         let mut wc: WNDCLASSW = zeroed();
         wc.lpfnWndProc = Some(wnd_proc);
         wc.hInstance = hinst;
-        wc.hCursor = LoadCursorW(0, IDC_ARROW);
-        wc.hbrBackground = 0;
+        wc.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
+        wc.hbrBackground = null_mut();
         wc.hIcon = LoadIconW(hinst, 1 as *const u16); // embedded resource icon
         let cls = w(CLASS_MAIN);
         wc.lpszClassName = cls.as_ptr();
@@ -2145,7 +2146,7 @@ fn main() {
         let mut wcd: WNDCLASSW = zeroed();
         wcd.lpfnWndProc = Some(dlg_proc);
         wcd.hInstance = hinst;
-        wcd.hCursor = LoadCursorW(0, IDC_ARROW);
+        wcd.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
         wcd.hbrBackground = (COLOR_BTNFACE + 1) as HBRUSH;
         let clsd = w(CLASS_DLG);
         wcd.lpszClassName = clsd.as_ptr();
@@ -2154,7 +2155,7 @@ fn main() {
         let mut wca: WNDCLASSW = zeroed();
         wca.lpfnWndProc = Some(about_proc);
         wca.hInstance = hinst;
-        wca.hCursor = LoadCursorW(0, IDC_ARROW);
+        wca.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
         wca.hbrBackground = (COLOR_BTNFACE + 1) as HBRUSH;
         wca.hIcon = LoadIconW(hinst, 1 as *const u16);
         let clsa = w(CLASS_ABOUT);
@@ -2207,7 +2208,7 @@ fn main() {
             CW_USEDEFAULT,
             400,
             300,
-            0,
+            null_mut(),
             0 as HMENU,
             hinst,
             null(),
@@ -2245,7 +2246,7 @@ fn main() {
             info_btn,
             tooltip,
             tips: Vec::new(),
-            hot: 0,
+            hot: null_mut(),
             topmost: settings.always_on_top,
             font_name,
             font_host,
@@ -2282,7 +2283,7 @@ fn main() {
         SetTimer(hwnd, TIMER_POLL, 1000, None);
 
         let mut msg: MSG = zeroed();
-        while GetMessageW(&mut msg, 0, 0, 0) > 0 {
+        while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
