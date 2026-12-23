@@ -88,10 +88,12 @@ impl CliprdrBackend for MacClipboardBackend {
     }
 
     fn on_ready(&mut self) {
+        tracing::info!("clipboard channel ready");
         self.shared.announce_local_text();
     }
 
     fn on_request_format_list(&mut self) {
+        tracing::info!("server opened the clipboard channel");
         // Answer even without text: the channel only comes up once we do.
         self.shared.send(ClipboardMessage::SendInitiateCopy(self.shared.local_formats()));
     }
@@ -99,8 +101,12 @@ impl CliprdrBackend for MacClipboardBackend {
     fn on_process_negotiated_capabilities(&mut self, _capabilities: ClipboardGeneralCapabilityFlags) {}
 
     fn on_remote_copy(&mut self, available_formats: &[ClipboardFormat]) {
-        if available_formats.iter().any(|f| f.id().0 == CF_UNICODETEXT) {
+        let ids: Vec<u32> = available_formats.iter().map(|f| f.id().0).collect();
+        if ids.contains(&CF_UNICODETEXT) {
+            tracing::info!(formats = ?ids, "remote copied text; fetching it");
             self.shared.send(ClipboardMessage::SendInitiatePaste(ClipboardFormatId::new(CF_UNICODETEXT)));
+        } else {
+            tracing::info!(formats = ?ids, "remote copied something other than text; not shared");
         }
     }
 
@@ -108,13 +114,17 @@ impl CliprdrBackend for MacClipboardBackend {
         let text = self.shared.local_text.lock().expect("clipboard text").clone();
         let response = match text {
             Some(t) if request.format.0 == CF_UNICODETEXT => FormatDataResponse::new_data(encode_unicode_text(&t)),
-            _ => FormatDataResponse::new_error(),
+            _ => {
+                tracing::info!(format = request.format.0, "remote asked for clipboard data we don't have");
+                FormatDataResponse::new_error()
+            }
         };
         self.shared.send(ClipboardMessage::SendFormatData(response.into_owned()));
     }
 
     fn on_format_data_response(&mut self, response: FormatDataResponse<'_>) {
         if response.is_error() {
+            tracing::warn!("remote failed to send its copied text");
             return;
         }
         let text = decode_unicode_text(response.data());
@@ -157,9 +167,11 @@ impl ClipboardLink {
         self.shared.set_sink(None);
     }
 
-    fn local_copy(&self, text: &str) {
-        *self.shared.local_text.lock().expect("clipboard text") = Some(text.to_owned());
-        self.shared.announce_local_text();
+    /// The Mac clipboard changed: offer its text, or tell the server it holds none, so
+    /// that pasting remotely never inserts text the Mac clipboard no longer has.
+    fn local_copy(&self, text: Option<&str>) {
+        *self.shared.local_text.lock().expect("clipboard text") = text.map(str::to_owned);
+        self.shared.send(ClipboardMessage::SendInitiateCopy(self.shared.local_formats()));
     }
 }
 
@@ -229,6 +241,12 @@ fn start_poller(mtm: MainThreadMarker) {
     });
 }
 
+/// Check the Mac clipboard now instead of at the next poll: called before ⌘V goes to a
+/// session and when a session window gets focus, so a copy made just before is pasted.
+pub fn sync_now() {
+    poll_pasteboard();
+}
+
 fn poll_pasteboard() {
     let count = NSPasteboard::generalPasteboard().changeCount();
     let (copied, links) = HUB.with(|h| {
@@ -240,9 +258,11 @@ fn poll_pasteboard() {
     if !copied {
         return;
     }
-    let Some(text) = current_text() else { return }; // non-text copies are not shared
+    // Only text is shared; anything else empties the sessions' clipboards.
+    let text = current_text();
+    tracing::debug!(text = text.is_some(), sessions = links.len(), "Mac clipboard changed");
     for link in links {
-        link.local_copy(&text);
+        link.local_copy(text.as_deref());
     }
 }
 
@@ -293,6 +313,29 @@ mod tests {
         let (shared, log) = recording();
         let mut backend = MacClipboardBackend { shared };
         backend.on_request_format_list();
+        assert_eq!(*log.lock().unwrap(), ["SendInitiateCopy([])"]);
+    }
+
+    #[test]
+    fn local_copy_offers_text() {
+        let (shared, log) = recording();
+        let link = ClipboardLink { shared: Arc::clone(&shared) };
+        link.local_copy(Some("copied on the Mac"));
+        assert_eq!(shared.local_text.lock().unwrap().as_deref(), Some("copied on the Mac"));
+        let log = log.lock().unwrap();
+        assert_eq!(log.len(), 1);
+        assert!(log[0].starts_with("SendInitiateCopy([ClipboardFormat"), "{}", log[0]);
+    }
+
+    /// Copying an image (or anything but text) on the Mac must withdraw the old text, or
+    /// pasting in the session would insert text that is no longer on the Mac clipboard.
+    #[test]
+    fn non_text_local_copy_withdraws_old_text() {
+        let (shared, log) = recording();
+        *shared.local_text.lock().unwrap() = Some("old".into());
+        let link = ClipboardLink { shared: Arc::clone(&shared) };
+        link.local_copy(None);
+        assert_eq!(*shared.local_text.lock().unwrap(), None);
         assert_eq!(*log.lock().unwrap(), ["SendInitiateCopy([])"]);
     }
 

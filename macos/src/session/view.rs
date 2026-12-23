@@ -132,6 +132,8 @@ define_class!(
                 && self.is_key_view()
                 && !is_reserved_shortcut(event.keyCode(), flags);
             if ours {
+                // Offer a copy made on the Mac moments ago before ⌘V reaches the remote.
+                crate::session::clipboard::sync_now();
                 let code = event.keyCode();
                 let mut t = self.ivars().translator.borrow_mut();
                 let mut ops = t.key_down(code);

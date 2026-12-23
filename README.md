@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/icon/app-icon-1024.png" width="128" alt="RDP Launcher icon">
+
 # 🖥️ RDP Launcher
 
 **One-click RDP connection launcher for Windows — a single tiny native `.exe`, zero dependencies.**
@@ -30,7 +32,7 @@
 - **Quick actions on every button** — tiny ✏️ edit, 📋 duplicate, and 🗑️ delete icons in the bottom-right corner, plus a full right-click menu (🖥️ Connect, ✏️ Edit / Rename, 📋 Duplicate, 🗑️ Delete).
 - **Always on top** — the launcher stays visible so you can open multiple sessions.
 - **Auto-expanding, scrollbar-free** — the window grows and shrinks with your list (mouse-wheel scrolls silently if it ever outgrows the screen).
-- **Native look** — pure Win32, silver/blue gradient buttons, Segoe UI, embedded Remote Desktop icon.
+- **Native look** — pure Win32, silver/blue gradient buttons, Segoe UI, custom app icon.
 
 ## 🚀 Getting started
 
@@ -68,10 +70,11 @@ The result is a single self-contained executable (static CRT — no DLLs, no ins
 target\release\rdp-launcher.exe
 ```
 
-To regenerate the embedded icon from Windows' own Remote Desktop icon:
+The app icon is drawn in `assets/icon/*.svg`. To regenerate `assets/app.ico` and the macOS `AppIcon.icns` after editing them:
 
-```powershell
-powershell -ExecutionPolicy Bypass -File tools\make_icon.ps1
+```bash
+python3 -m pip install resvg-py pillow
+python3 tools/make_icon.py
 ```
 
 ## 📁 Project layout
@@ -81,10 +84,11 @@ RDP_Launcher/
 ├── src/main.rs          # Entire app: pure Win32 GUI, owner-drawn buttons, DPAPI, launcher
 ├── build.rs             # Embeds icon + version info into the exe
 ├── assets/
-│   ├── app.ico          # Multi-size application icon
+│   ├── app.ico          # Multi-size application icon (generated)
+│   ├── icon/            # Icon SVG sources + 1024 px preview
 │   └── screenshot.png   # README screenshot
 ├── tools/
-│   ├── make_icon.ps1    # Extracts the Windows RDP icon into app.ico
+│   ├── make_icon.py     # Builds app.ico + AppIcon.icns from assets/icon/*.svg
 │   └── screenshot.ps1   # Captures the app window for the README
 ├── macos/               # macOS edition — separate Cargo project (see macos/README.md)
 ├── .cargo/config.toml   # Static CRT + self-contained linker settings

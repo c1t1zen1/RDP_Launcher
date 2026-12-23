@@ -93,7 +93,7 @@ macos/dist/RDP Launcher.app
 macos/dist/RDP-Launcher-1.1.0.dmg
 ```
 
-`./scripts/make-icon.sh` regenerates `resources/AppIcon.icns` from `../assets/app.ico`.
+`./scripts/make-icon.sh` regenerates `resources/AppIcon.icns` (and `../assets/app.ico`) from the SVGs in `../assets/icon/`.
 
 ### Testing without a server
 
