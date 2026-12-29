@@ -14,7 +14,7 @@ use crate::keychain::Keychain;
 use crate::launcher::edit_dialog::{self, PasswordChange};
 use crate::launcher::status_item::{self, StatusTarget};
 use crate::launcher::{about, ItemStatus, LauncherCallbacks, LauncherController};
-use crate::model::{Connection, Settings, Store};
+use crate::model::{Connection, Settings, Store, ThemeMode};
 use crate::session::manager::{manager, SessionCallbacks, SessionManager};
 
 pub struct AppState {
@@ -126,6 +126,7 @@ pub fn start(mtm: MainThreadMarker) {
     let conns = store.load_connections();
     let settings = store.load_settings();
     let pinned = settings.always_on_top;
+    let theme = settings.theme;
     STATE.with(|s| *s.borrow_mut() = Some(AppState { store, conns, settings, launcher: None, status_item: None }));
 
     SessionManager::install(
@@ -148,9 +149,10 @@ pub fn start(mtm: MainThreadMarker) {
         add: Box::new(move || add(mtm)),
         reordered: Box::new(reordered),
         pin_changed: Box::new(pin_changed),
+        theme_changed: Box::new(theme_changed),
         about: Box::new(move || about::show(mtm)),
     };
-    let ctl = LauncherController::new(mtm, callbacks, pinned);
+    let ctl = LauncherController::new(mtm, callbacks, pinned, theme);
     let status = status_item::install(
         mtm,
         Box::new(|| {
@@ -290,6 +292,15 @@ fn reordered(from: usize, to: usize) {
 fn pin_changed(on: bool) {
     with_state(|s| {
         s.settings.always_on_top = on;
+        if let Err(e) = s.store.save_settings(&s.settings) {
+            tracing::error!(error = %e, "could not save settings");
+        }
+    });
+}
+
+fn theme_changed(theme: ThemeMode) {
+    with_state(|s| {
+        s.settings.theme = theme;
         if let Err(e) = s.store.save_settings(&s.settings) {
             tracing::error!(error = %e, "could not save settings");
         }

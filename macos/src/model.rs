@@ -144,15 +144,26 @@ pub fn split_username(input: &str) -> (String, Option<String>) {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeMode {
+    Light,
+    Dark,
+    #[default]
+    System,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     #[serde(default = "default_true")]
     pub always_on_top: bool,
+    #[serde(default)]
+    pub theme: ThemeMode,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { always_on_top: true }
+        Settings { always_on_top: true, theme: ThemeMode::System }
     }
 }
 
@@ -337,13 +348,27 @@ mod tests {
     #[test]
     fn settings_default_always_on_top() {
         let (_dir, store) = store();
-        assert_eq!(store.load_settings(), Settings { always_on_top: true });
+        assert_eq!(store.load_settings(), Settings { always_on_top: true, theme: ThemeMode::System });
     }
 
     #[test]
     fn settings_round_trip() {
         let (_dir, store) = store();
-        store.save_settings(&Settings { always_on_top: false }).unwrap();
-        assert_eq!(store.load_settings(), Settings { always_on_top: false });
+        for theme in [ThemeMode::Light, ThemeMode::Dark, ThemeMode::System] {
+            let expected = Settings { always_on_top: false, theme };
+            store.save_settings(&expected).unwrap();
+            assert_eq!(store.load_settings(), expected);
+        }
+    }
+
+    #[test]
+    fn settings_without_theme_default_to_system_and_ignore_unknown_fields() {
+        let (dir, store) = store();
+        fs::write(
+            dir.path().join("settings.json"),
+            r#"{"always_on_top": false, "command_as_windows_key": false}"#,
+        )
+        .unwrap();
+        assert_eq!(store.load_settings(), Settings { always_on_top: false, theme: ThemeMode::System });
     }
 }

@@ -116,6 +116,11 @@ pub fn header_button_rect(button: HeaderButton, width: f64) -> R {
     }
 }
 
+/// The theme button in the bottom-left strip, matching the + button's size and scale.
+pub fn theme_rect(height: f64) -> R {
+    R { x: 10.0, y: height - STRIP_H + (STRIP_H - PLUS_SIZE) / 2.0, w: PLUS_SIZE, h: PLUS_SIZE }
+}
+
 /// The + button in the bottom strip of a `width`×`height` content area.
 pub fn plus_rect(width: f64, height: f64) -> R {
     R { x: width - PLUS_SIZE - 10.0, y: height - STRIP_H + (STRIP_H - PLUS_SIZE) / 2.0, w: PLUS_SIZE, h: PLUS_SIZE }
@@ -212,6 +217,13 @@ mod tests {
         assert_eq!((min.x, min.y, min.w), (W - 6.0 - 24.0, 4.0, 24.0));
         assert_eq!(pin.x, min.x - 26.0);
         assert_eq!(info.x, pin.x - 26.0);
+    }
+
+    #[test]
+    fn theme_button_mirrors_plus_button_bottom_left() {
+        let p = plus_rect(W, 300.0);
+        let t = theme_rect(300.0);
+        assert_eq!((t.x, t.y, t.w, t.h), (10.0, p.y, p.w, p.h));
     }
 
     #[test]

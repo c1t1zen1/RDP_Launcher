@@ -100,7 +100,7 @@ menu-bar icon or with Cmd+Q. Clicking the Dock icon also brings it back."
         String::new(),
         heading("6. WHERE YOUR DATA IS STORED"),
         "  ~/Library/Application Support/RdpLauncher/connections.json   your connections
-  ~/Library/Application Support/RdpLauncher/settings.json      always-on-top setting
+  ~/Library/Application Support/RdpLauncher/settings.json      always-on-top & theme settings
   ~/Library/Logs/RDP Launcher/rdp-launcher.log                  diagnostic log
 
 Passwords are never stored as plain text. They are kept in your macOS

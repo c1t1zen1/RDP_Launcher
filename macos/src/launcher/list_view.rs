@@ -8,18 +8,23 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{define_class, msg_send, sel, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSBezierPath, NSEvent, NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSGradient,
-    NSGraphicsContext, NSImage, NSImageSymbolConfiguration, NSLineBreakMode, NSMenu, NSMenuItem,
-    NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSResponder, NSStringDrawing, NSTrackingArea,
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
+    NSBezierPath, NSControlStateValueOff, NSControlStateValueOn, NSEvent, NSFont,
+    NSFontAttributeName, NSForegroundColorAttributeName, NSGradient, NSGraphicsContext, NSImage,
+    NSImageSymbolConfiguration, NSLineBreakMode, NSMenu, NSMenuItem, NSMutableParagraphStyle,
+    NSParagraphStyleAttributeName, NSResponder, NSStringDrawing, NSTrackingArea,
     NSTrackingAreaOptions, NSView,
 };
-use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString, NSTimer};
+use objc2_foundation::{NSArray, NSDictionary, NSPoint, NSRect, NSSize, NSString, NSTimer};
+
+use crate::model::ThemeMode;
 
 use super::geometry::{
-    content_height, drop_index, grip_rect, header_button_rect, hit_test, icon_rects, item_rect, plus_rect,
-    HeaderButton, Hit, Spring, Zone, BTN_H, HANDLE_W, HEADER_H, MARGIN, STRIP_H, R,
+    content_height, drop_index, grip_rect, header_button_rect, hit_test, icon_rects, item_rect,
+    plus_rect, theme_rect, HeaderButton, Hit, Spring, Zone, BTN_H, HANDLE_W, HEADER_H, MARGIN,
+    STRIP_H, R,
 };
-use super::palette::{self, button_colors, color};
+use super::palette::{self, button_colors_themed, color, Palette};
 use super::ItemStatus;
 
 /// What the user asked for; the controller turns these into app actions.
@@ -34,6 +39,7 @@ pub enum Action {
     Minimize,
     TogglePin,
     About,
+    ThemeChanged(ThemeMode),
 }
 
 type ActionHandler = Rc<dyn Fn(Action)>;
@@ -42,6 +48,7 @@ type ActionHandler = Rc<dyn Fn(Action)>;
 enum Target {
     Item(usize, Zone),
     Header(HeaderButton),
+    Theme,
     Plus,
 }
 
@@ -67,6 +74,7 @@ pub struct ListIvars {
     pressed: Cell<Option<Target>>,
     drag: Cell<Option<Drag>>,
     pinned: Cell<bool>,
+    theme: Cell<ThemeMode>,
     timer: RefCell<Option<Retained<NSTimer>>>,
     tooltips: RefCell<Vec<Retained<NSString>>>,
     tracking: RefCell<Option<Retained<NSTrackingArea>>>,
@@ -95,6 +103,12 @@ define_class!(
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _dirty: NSRect) {
             self.draw();
+        }
+
+        #[unsafe(method(viewDidChangeEffectiveAppearance))]
+        fn view_did_change_effective_appearance(&self) {
+            let _: () = unsafe { msg_send![super(self), viewDidChangeEffectiveAppearance] };
+            self.setNeedsDisplay(true);
         }
 
         #[unsafe(method(updateTrackingAreas))]
@@ -143,6 +157,14 @@ define_class!(
                     let top = self.ivars().items.borrow()[i].spring.pos;
                     self.ivars().drag.set(Some(Drag { from: i, idx: i, grab_dy: p.y - top, top }));
                     self.start_animation();
+                }
+                Some(Target::Theme) => {
+                    self.ivars().pressed.set(Some(Target::Theme));
+                    self.display();
+                    self.show_theme_menu();
+                    self.ivars().pressed.set(None);
+                    self.setNeedsDisplay(true);
+                    return;
                 }
                 t => self.ivars().pressed.set(t),
             }
@@ -254,6 +276,21 @@ define_class!(
         fn menu_delete(&self, sender: &NSMenuItem) {
             self.fire(Action::Delete(sender.tag() as usize));
         }
+
+        #[unsafe(method(menuThemeLight:))]
+        fn menu_theme_light(&self, _sender: Option<&AnyObject>) {
+            self.fire(Action::ThemeChanged(ThemeMode::Light));
+        }
+
+        #[unsafe(method(menuThemeDark:))]
+        fn menu_theme_dark(&self, _sender: Option<&AnyObject>) {
+            self.fire(Action::ThemeChanged(ThemeMode::Dark));
+        }
+
+        #[unsafe(method(menuThemeSystem:))]
+        fn menu_theme_system(&self, _sender: Option<&AnyObject>) {
+            self.fire(Action::ThemeChanged(ThemeMode::System));
+        }
     }
 );
 
@@ -267,6 +304,7 @@ fn action_for(t: Target) -> Option<Action> {
         Target::Header(HeaderButton::Minimize) => Action::Minimize,
         Target::Header(HeaderButton::Pin) => Action::TogglePin,
         Target::Header(HeaderButton::Info) => Action::About,
+        Target::Theme => return None,
         Target::Plus => Action::Add,
     })
 }
@@ -334,6 +372,23 @@ fn draw_button_body(r: R, top: u32, bottom: u32, border: u32) {
     path.stroke();
 }
 
+pub fn theme_icon(mode: ThemeMode) -> &'static str {
+    match mode {
+        ThemeMode::Light => "sun.max",
+        ThemeMode::Dark => "moon",
+        ThemeMode::System => "circle.lefthalf.filled",
+    }
+}
+
+fn is_effective_dark(appearance: &NSAppearance) -> bool {
+    let aqua = unsafe { NSAppearanceNameAqua };
+    let dark = unsafe { NSAppearanceNameDarkAqua };
+    let names = NSArray::from_slice(&[aqua, dark]);
+    appearance
+        .bestMatchFromAppearancesWithNames(&names)
+        .is_some_and(|matched| matched.isEqualToString(dark))
+}
+
 impl ConnectionListView {
     pub fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(ListIvars {
@@ -343,6 +398,7 @@ impl ConnectionListView {
             pressed: Cell::new(None),
             drag: Cell::new(None),
             pinned: Cell::new(true),
+            theme: Cell::new(ThemeMode::System),
             timer: RefCell::new(None),
             tooltips: RefCell::new(Vec::new()),
             tracking: RefCell::new(None),
@@ -383,6 +439,19 @@ impl ConnectionListView {
         self.setNeedsDisplay(true);
     }
 
+    pub fn set_theme(&self, theme: ThemeMode) {
+        self.ivars().theme.set(theme);
+        self.setNeedsDisplay(true);
+    }
+
+    fn is_dark(&self) -> bool {
+        match self.ivars().theme.get() {
+            ThemeMode::Light => false,
+            ThemeMode::Dark => true,
+            ThemeMode::System => is_effective_dark(&self.effectiveAppearance()),
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.ivars().items.borrow().len()
     }
@@ -418,6 +487,9 @@ impl ConnectionListView {
                 return Some(Target::Header(button));
             }
         }
+        if theme_rect(b.height).contains(p.x, p.y) {
+            return Some(Target::Theme);
+        }
         if plus_rect(b.width, b.height).contains(p.x, p.y) {
             return Some(Target::Plus);
         }
@@ -444,6 +516,39 @@ impl ConnectionListView {
             )
         };
         *self.ivars().timer.borrow_mut() = Some(timer);
+    }
+
+    fn show_theme_menu(&self) {
+        let mtm = MainThreadMarker::from(self);
+        let menu = NSMenu::new(mtm);
+        let current = self.ivars().theme.get();
+        let entries: [(ThemeMode, &str, Sel); 3] = [
+            (ThemeMode::Light, "Light", sel!(menuThemeLight:)),
+            (ThemeMode::Dark, "Dark", sel!(menuThemeDark:)),
+            (ThemeMode::System, "System", sel!(menuThemeSystem:)),
+        ];
+        for (mode, title, action) in entries {
+            let item = unsafe {
+                NSMenuItem::initWithTitle_action_keyEquivalent(
+                    NSMenuItem::alloc(mtm),
+                    &NSString::from_str(title),
+                    Some(action),
+                    &NSString::from_str(""),
+                )
+            };
+            unsafe { item.setTarget(Some(self)) };
+            item.setState(if mode == current { NSControlStateValueOn } else { NSControlStateValueOff });
+            item.setImage(
+                NSImage::imageWithSystemSymbolName_accessibilityDescription(
+                    &NSString::from_str(theme_icon(mode)),
+                    None,
+                )
+                .as_deref(),
+            );
+            menu.addItem(&item);
+        }
+        let r = theme_rect(self.bounds().size.height);
+        menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(r.x, r.bottom() + 2.0), Some(self));
     }
 
     fn context_menu(&self, index: usize) -> Retained<NSMenu> {
@@ -491,6 +596,7 @@ impl ConnectionListView {
         self.add_tip(header_button_rect(HeaderButton::Minimize, b.width), "Hide the launcher\nClick the menu-bar icon to bring it back");
         self.add_tip(header_button_rect(HeaderButton::Pin, b.width), pin_tip);
         self.add_tip(header_button_rect(HeaderButton::Info, b.width), "About RDP Launcher and user manual");
+        self.add_tip(theme_rect(b.height), "Adjust theme");
         self.add_tip(plus_rect(b.width, b.height), "Add a new RDP connection");
         let names: Vec<String> = self.ivars().items.borrow().iter().map(|i| i.name.clone()).collect();
         let scroll = self.ivars().scroll.get();
@@ -511,7 +617,9 @@ impl ConnectionListView {
 
     fn draw(&self) {
         let b = self.bounds().size;
-        fill_rect(R { x: 0.0, y: 0.0, w: b.width, h: b.height }, palette::WINDOW_BG);
+        let dark = self.is_dark();
+        let p = palette::palette(dark);
+        fill_rect(R { x: 0.0, y: 0.0, w: b.width, h: b.height }, p.window_bg);
 
         // Connection buttons, clipped to the area between header and strip.
         NSGraphicsContext::saveGraphicsState_class();
@@ -522,27 +630,27 @@ impl ConnectionListView {
             if drag.is_some_and(|d| d.idx == i) {
                 continue;
             }
-            self.draw_item(i, item, b.width, false);
+            self.draw_item(i, item, b.width, false, dark, &p);
         }
         if let Some(d) = drag {
             if let Some(item) = items.get(d.idx) {
-                self.draw_item(d.idx, item, b.width, true);
+                self.draw_item(d.idx, item, b.width, true, dark, &p);
             }
         }
         drop(items);
         NSGraphicsContext::restoreGraphicsState_class();
 
-        self.draw_header(b.width);
-        self.draw_strip(b.width, b.height);
+        self.draw_header(b.width, &p);
+        self.draw_strip(b.width, b.height, dark, &p);
     }
 
-    fn draw_item(&self, i: usize, item: &Item, width: f64, dragging: bool) {
+    fn draw_item(&self, i: usize, item: &Item, width: f64, dragging: bool, dark: bool, p: &Palette) {
         let r = R { x: MARGIN, y: item.spring.pos, w: width - 2.0 * MARGIN, h: BTN_H };
         let connected = item.status != ItemStatus::Idle;
         let hot = self.ivars().hot.get();
         let pressed = dragging || self.ivars().pressed.get().is_some_and(|t| matches!(t, Target::Item(j, Zone::Body) if j == i));
         let is_hot = matches!(hot, Some(Target::Item(j, _)) if j == i);
-        let c = button_colors(connected, pressed, is_hot);
+        let c = button_colors_themed(dark, connected, pressed, is_hot);
         draw_button_body(r, c.top, c.bottom, c.border);
 
         let name = if item.name.is_empty() { item.host.as_str() } else { item.name.as_str() };
@@ -556,7 +664,7 @@ impl ConnectionListView {
         draw_text(&sub, R { x: r.x + 10.0, y: r.y + 33.0, w: icons[0].x - 4.0 - r.x - 10.0, h: 18.0 }, &NSFont::systemFontOfSize(11.0), c.sub);
 
         for (rect, (name, zone)) in icons.iter().zip([("pencil", Zone::Edit), ("doc.on.doc", Zone::Duplicate), ("trash", Zone::Delete)]) {
-            let rgb = if hot == Some(Target::Item(i, zone)) { palette::PIN_ON } else { c.sub };
+            let rgb = if hot == Some(Target::Item(i, zone)) { p.pin_on } else { c.sub };
             draw_symbol(name, *rect, 11.0, rgb);
         }
 
@@ -568,11 +676,11 @@ impl ConnectionListView {
         }
     }
 
-    fn draw_flat_button(&self, rect: R, target: Target) {
+    fn draw_flat_button(&self, rect: R, target: Target, p: &Palette) {
         let bg = if self.ivars().pressed.get() == Some(target) {
-            Some(palette::FLAT_PRESSED)
+            Some(p.flat_pressed)
         } else if self.ivars().hot.get() == Some(target) {
-            Some(palette::FLAT_HOT)
+            Some(p.flat_hot)
         } else {
             None
         };
@@ -582,9 +690,9 @@ impl ConnectionListView {
         }
     }
 
-    fn draw_header(&self, width: f64) {
-        fill_rect(R { x: 0.0, y: 0.0, w: width, h: HEADER_H }, palette::HEADER_BG);
-        hline(0.0, width, HEADER_H - 0.5, palette::HEADER_LINE, 1.0);
+    fn draw_header(&self, width: f64, p: &Palette) {
+        fill_rect(R { x: 0.0, y: 0.0, w: width, h: HEADER_H }, p.header_bg);
+        hline(0.0, width, HEADER_H - 0.5, p.header_line, 1.0);
         let n = self.len();
         let label = match n {
             0 => "No connections yet - click + to add one".to_owned(),
@@ -592,29 +700,53 @@ impl ConnectionListView {
             _ => format!("{n} connections"),
         };
         let info_x = header_button_rect(HeaderButton::Info, width).x;
-        draw_text(&label, R { x: 10.0, y: 8.0, w: info_x - 14.0, h: 18.0 }, &NSFont::systemFontOfSize(12.0), palette::HEADER_TEXT);
+        draw_text(&label, R { x: 10.0, y: 8.0, w: info_x - 14.0, h: 18.0 }, &NSFont::systemFontOfSize(12.0), p.header_text);
 
         let pinned = self.ivars().pinned.get();
         let buttons = [
-            (HeaderButton::Minimize, "minus", palette::ICON_DARK),
-            (HeaderButton::Pin, if pinned { "pin.fill" } else { "pin.slash" }, if pinned { palette::PIN_ON } else { palette::PIN_OFF }),
-            (HeaderButton::Info, "info.circle", palette::ICON_DARK),
+            (HeaderButton::Minimize, "minus", p.icon),
+            (HeaderButton::Pin, if pinned { "pin.fill" } else { "pin.slash" }, if pinned { p.pin_on } else { p.pin_off }),
+            (HeaderButton::Info, "info.circle", p.icon),
         ];
         for (button, icon, rgb) in buttons {
             let r = header_button_rect(button, width);
-            self.draw_flat_button(r, Target::Header(button));
+            self.draw_flat_button(r, Target::Header(button), p);
             draw_symbol(icon, r, 13.0, rgb);
         }
     }
 
-    fn draw_strip(&self, width: f64, height: f64) {
-        fill_rect(R { x: 0.0, y: height - STRIP_H, w: width, h: STRIP_H }, palette::WINDOW_BG);
-        hline(0.0, width, height - STRIP_H + 0.5, palette::HEADER_LINE, 1.0);
+    fn draw_strip(&self, width: f64, height: f64, dark: bool, p: &Palette) {
+        fill_rect(R { x: 0.0, y: height - STRIP_H, w: width, h: STRIP_H }, p.window_bg);
+        hline(0.0, width, height - STRIP_H + 0.5, p.header_line, 1.0);
+
+        let t = theme_rect(height);
+        let t_pressed = self.ivars().pressed.get() == Some(Target::Theme);
+        let t_hot = self.ivars().hot.get() == Some(Target::Theme);
+        let tc = button_colors_themed(dark, false, t_pressed, t_hot);
+        draw_button_body(t, tc.top, tc.bottom, tc.border);
+        draw_symbol(theme_icon(self.ivars().theme.get()), t, 14.0, p.icon);
+
         let r = plus_rect(width, height);
         let pressed = self.ivars().pressed.get() == Some(Target::Plus);
         let hot = self.ivars().hot.get() == Some(Target::Plus);
-        let c = button_colors(false, pressed, hot);
+        let c = button_colors_themed(dark, false, pressed, hot);
         draw_button_body(r, c.top, c.bottom, c.border);
-        draw_symbol("plus", r, 14.0, palette::ICON_DARK);
+        draw_symbol("plus", r, 14.0, p.icon);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_icons_are_distinct_sf_symbols() {
+        let light = theme_icon(ThemeMode::Light);
+        let dark = theme_icon(ThemeMode::Dark);
+        let system = theme_icon(ThemeMode::System);
+        assert_ne!(light, dark);
+        assert_ne!(light, system);
+        assert_ne!(dark, system);
+        assert_eq!((light, dark, system), ("sun.max", "moon", "circle.lefthalf.filled"));
     }
 }

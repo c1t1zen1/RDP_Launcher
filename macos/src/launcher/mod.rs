@@ -16,11 +16,13 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{define_class, msg_send, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSApplication, NSBackingStoreType, NSFloatingWindowLevel, NSNormalWindowLevel, NSScreen, NSWindow,
+    NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
+    NSBackingStoreType, NSFloatingWindowLevel, NSNormalWindowLevel, NSScreen, NSWindow,
     NSWindowDelegate, NSWindowStyleMask,
 };
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
+use crate::model::ThemeMode;
 use geometry::{content_height, CONTENT_W, MAX_HEIGHT_FRACTION};
 use list_view::{Action, ConnectionListView};
 
@@ -40,6 +42,8 @@ pub struct LauncherCallbacks {
     pub reordered: Box<dyn Fn(usize, usize)>,
     /// The pin (always-on-top) was toggled; persist the new value.
     pub pin_changed: Box<dyn Fn(bool)>,
+    /// The theme (light / dark / system) changed; persist the new value.
+    pub theme_changed: Box<dyn Fn(ThemeMode)>,
     pub about: Box<dyn Fn()>,
 }
 
@@ -75,10 +79,16 @@ pub struct LauncherController {
     _delegate: Retained<LauncherWindowDelegate>,
     callbacks: LauncherCallbacks,
     pinned: std::cell::Cell<bool>,
+    theme: std::cell::Cell<ThemeMode>,
 }
 
 impl LauncherController {
-    pub fn new(mtm: MainThreadMarker, callbacks: LauncherCallbacks, always_on_top: bool) -> Rc<Self> {
+    pub fn new(
+        mtm: MainThreadMarker,
+        callbacks: LauncherCallbacks,
+        always_on_top: bool,
+        theme: ThemeMode,
+    ) -> Rc<Self> {
         let height = content_height(0);
         let rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(CONTENT_W, height));
         let style = NSWindowStyleMask::Titled | NSWindowStyleMask::Closable | NSWindowStyleMask::Miniaturizable;
@@ -93,8 +103,6 @@ impl LauncherController {
         };
         unsafe { window.setReleasedWhenClosed(false) };
         window.setTitle(&NSString::from_str("RDP Launcher"));
-        // The launcher keeps the Windows app's light look even in Dark Mode.
-        window.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameAqua }).as_deref());
         window.setAcceptsMouseMovedEvents(true);
         let list = ConnectionListView::new(mtm, rect);
         window.setContentView(Some(&list));
@@ -108,6 +116,7 @@ impl LauncherController {
             _delegate: delegate,
             callbacks,
             pinned: std::cell::Cell::new(always_on_top),
+            theme: std::cell::Cell::new(theme),
         });
         let weak: Weak<LauncherController> = Rc::downgrade(&this);
         this.list.set_on_action(Rc::new(move |action| {
@@ -116,6 +125,7 @@ impl LauncherController {
             }
         }));
         this.apply_pin();
+        this.apply_theme();
         this
     }
 
@@ -135,6 +145,10 @@ impl LauncherController {
                 (cb.pin_changed)(on);
             }
             Action::About => (cb.about)(),
+            Action::ThemeChanged(theme) => {
+                self.set_theme(theme);
+                (cb.theme_changed)(theme);
+            }
         }
     }
 
@@ -179,10 +193,28 @@ impl LauncherController {
         self.apply_pin();
     }
 
+    pub fn set_theme(&self, theme: ThemeMode) {
+        self.theme.set(theme);
+        self.apply_theme();
+        self.list.display();
+    }
+
     fn apply_pin(&self) {
         let on = self.pinned.get();
         self.window.setLevel(if on { NSFloatingWindowLevel } else { NSNormalWindowLevel });
         self.list.set_pinned(on);
+    }
+
+    fn apply_theme(&self) {
+        let theme = self.theme.get();
+        let mtm = MainThreadMarker::from(&*self.window);
+        let appearance = match theme {
+            ThemeMode::Light => NSAppearance::appearanceNamed(unsafe { NSAppearanceNameAqua }),
+            ThemeMode::Dark => NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }),
+            ThemeMode::System => None,
+        };
+        NSApplication::sharedApplication(mtm).setAppearance(appearance.as_deref());
+        self.list.set_theme(theme);
     }
 
     pub fn window(&self) -> &NSWindow {
