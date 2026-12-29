@@ -10,14 +10,14 @@
 
 [![CI](https://github.com/c1t1zen1/RDP_Launcher/actions/workflows/ci.yml/badge.svg)](https://github.com/c1t1zen1/RDP_Launcher/actions/workflows/ci.yml)
 ![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white)
-![macOS](https://img.shields.io/badge/macOS%20v1.1.0-testing-orange?logo=apple&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS%20v1.2.0-testing-orange?logo=apple&logoColor=white)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-DEA584?logo=rust&logoColor=black)
 ![Size](https://img.shields.io/badge/exe%20size-~400%20KB-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 <img src="assets/screenshot.png" width="340" alt="RDP Launcher screenshot">
 
-🍎 **New: RDP Launcher for Mac v1.1.0** — still in testing. [Details below ↓](#-macos-edition)
+🍎 **New: RDP Launcher for Mac v1.2.0** — still in testing. [Details below ↓](#-macos-edition)
 
 </div>
 
@@ -104,7 +104,7 @@ RDP_Launcher/
 
 ## 🍎 macOS edition
 
-> **⚠️ Testing phase.** RDP Launcher for Mac (**v1.1.0**) is still being tested. Expect some
+> **⚠️ Testing phase.** RDP Launcher for Mac (**v1.2.0**) is still being tested. Expect some
 > rough edges, and please [open an issue](https://github.com/c1t1zen1/RDP_Launcher/issues)
 > if something doesn't work.
 > The Windows app is unaffected.
@@ -120,6 +120,8 @@ the pure-Rust [IronRDP](https://github.com/Devolutions/IronRDP) library. Nothing
 - **Clipboard, sound and a shared folder** — copy & paste text both ways, hear remote audio, and
   share a Mac folder that shows up on the remote PC.
 - **Mac-friendly keyboard** — ⌘C/⌘V/⌘Z act as Ctrl+C/V/Z remotely; tap ⌘ alone for the Windows key.
+- **Windows key shortcuts** — Session ▸ Send Windows Shortcut sends Win+D, Win+E, Win+R and more; or turn on
+  Session ▸ Command Key Sends Windows Key so ⌘D is Win+D, ⌘E is Win+E, ⌘←/→ snaps windows, and so on.
 - **Works with Windows (NLA) and Linux/xrdp servers**, including xrdp servers that only offer legacy Standard RDP Security.
 
 | | Windows | macOS |
@@ -131,8 +133,8 @@ the pure-Rust [IronRDP](https://github.com/Devolutions/IronRDP) library. Nothing
 | Server identity | handled by `mstsc` | trust-on-first-use certificate fingerprint |
 | Connection list | `%APPDATA%\RdpLauncher\connections.json` | `~/Library/Application Support/RdpLauncher/connections.json` (same format) |
 
-**Download:** `RDP-Launcher-1.1.0.dmg` from the
-[macOS v1.1.0 release](https://github.com/c1t1zen1/RDP_Launcher/releases/tag/macos-v1.1.0) (pre-release).
+**Download:** `RDP-Launcher-1.2.0.dmg` from the
+[macOS v1.2.0 release](https://github.com/c1t1zen1/RDP_Launcher/releases/tag/macos-v1.2.0) (pre-release).
 Open it, drag **RDP Launcher** into **Applications**, and click **Allow** when macOS asks for
 Local Network access on your first connection.
 
@@ -145,7 +147,7 @@ The app isn't notarized by Apple, so the first launch of a downloaded copy is bl
 ```bash
 git clone https://github.com/c1t1zen1/RDP_Launcher.git
 cd RDP_Launcher/macos
-./scripts/build-app.sh        # → macos/dist/RDP-Launcher-1.1.0.dmg
+./scripts/build-app.sh        # → macos/dist/RDP-Launcher-1.2.0.dmg
 ```
 
 Linux/xrdp servers work with TLS or with legacy Standard RDP Security (`security_layer=rdp`);
@@ -154,6 +156,10 @@ TLS is recommended, see the [xrdp TLS setup](macos/README.md#xrdp-selects-standa
 Full Mac docs: [macos/README.md](macos/README.md) · manual test checklist: [macos/TESTING.md](macos/TESTING.md)
 
 ## 📋 Changelog
+
+### macOS v1.2.0 (testing phase)
+- Reach Windows-key shortcuts (Win+D, Win+E, Win+R…) from the Mac: new **Session ▸ Command Key Sends Windows Key** option makes ⌘+key send Win+key (⌘Q, ⇧⌘W, ⌃⌘F and ⌘\` still stay with the Mac; use Control for Ctrl+C/V while it is on). The choice is remembered.
+- New **Session ▸ Send Windows Shortcut** menu: Win+D, Win+E, Win+R, Win+X, Win+I, Win+S, Win+A, Win+V, Win+Tab and Win+L, whichever way ⌘ is set.
 
 ### macOS v1.1.0 (testing phase)
 - Connect to servers that only offer legacy Standard RDP Security (e.g. xrdp with `security_layer=rdp`), using RC4 encryption through a built-in loopback proxy, with the server's key trusted on first use.

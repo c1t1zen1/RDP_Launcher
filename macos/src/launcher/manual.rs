@@ -56,10 +56,14 @@ IN A SESSION
   * Full-screen sessions get their own Space: swipe left/right with three
     fingers (or press Ctrl+Left/Right arrow) to move between your servers.
   * The Session menu in the menu bar has Toggle Full Screen (Ctrl+Cmd+F),
-    Send Ctrl+Alt+Del, Send Windows Key and Disconnect (Shift+Cmd+W).
+    Send Ctrl+Alt+Del, Send Windows Key, Send Windows Shortcut (Win+D,
+    Win+E, Win+R ...) and Disconnect (Shift+Cmd+W).
   * Keyboard: Cmd+C, Cmd+V, Cmd+Z, Cmd+S ... act as Ctrl+C, Ctrl+V ... on the
     remote computer. Tap Cmd on its own for the Windows key (Start menu).
     Option is Alt. Cmd+Tab, Cmd+Space, Ctrl+Cmd+F and Cmd+Q stay with the Mac.
+  * Prefer Windows shortcuts? Turn on Session > Command Key Sends Windows
+    Key: then Cmd+D is Win+D, Cmd+E is Win+E, and so on. Use the Control key
+    for Ctrl+C / Ctrl+V while it is on.
   * Copy and paste text between the Mac and the remote computer both ways.
   * Close the session window to disconnect."
             .into(),

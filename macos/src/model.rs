@@ -159,11 +159,14 @@ pub struct Settings {
     pub always_on_top: bool,
     #[serde(default)]
     pub theme: ThemeMode,
+    /// In sessions, ⌘ acts as the Windows key (⌘D → Win+D) instead of Ctrl (⌘C → Ctrl+C).
+    #[serde(default)]
+    pub command_as_windows_key: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { always_on_top: true, theme: ThemeMode::System }
+        Settings { always_on_top: true, theme: ThemeMode::System, command_as_windows_key: false }
     }
 }
 
@@ -348,27 +351,44 @@ mod tests {
     #[test]
     fn settings_default_always_on_top() {
         let (_dir, store) = store();
-        assert_eq!(store.load_settings(), Settings { always_on_top: true, theme: ThemeMode::System });
+        assert_eq!(
+            store.load_settings(),
+            Settings { always_on_top: true, theme: ThemeMode::System, command_as_windows_key: false }
+        );
+    }
+
+    #[test]
+    fn settings_from_older_version_default_command_to_ctrl() {
+        let (dir, store) = store();
+        fs::create_dir_all(dir.path()).unwrap();
+        fs::write(dir.path().join(SETTINGS_FILE), r#"{"always_on_top": false}"#).unwrap();
+        assert_eq!(
+            store.load_settings(),
+            Settings { always_on_top: false, theme: ThemeMode::System, command_as_windows_key: false }
+        );
     }
 
     #[test]
     fn settings_round_trip() {
         let (_dir, store) = store();
         for theme in [ThemeMode::Light, ThemeMode::Dark, ThemeMode::System] {
-            let expected = Settings { always_on_top: false, theme };
+            let expected = Settings { always_on_top: false, theme, command_as_windows_key: true };
             store.save_settings(&expected).unwrap();
             assert_eq!(store.load_settings(), expected);
         }
     }
 
     #[test]
-    fn settings_without_theme_default_to_system_and_ignore_unknown_fields() {
+    fn settings_without_theme_default_to_system() {
         let (dir, store) = store();
         fs::write(
-            dir.path().join("settings.json"),
-            r#"{"always_on_top": false, "command_as_windows_key": false}"#,
+            dir.path().join(SETTINGS_FILE),
+            r#"{"always_on_top": false, "command_as_windows_key": true}"#,
         )
         .unwrap();
-        assert_eq!(store.load_settings(), Settings { always_on_top: false, theme: ThemeMode::System });
+        assert_eq!(
+            store.load_settings(),
+            Settings { always_on_top: false, theme: ThemeMode::System, command_as_windows_key: true }
+        );
     }
 }
