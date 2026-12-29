@@ -114,6 +114,7 @@ reorder — but macOS has no built-in Remote Desktop client, so it carries its o
 the pure-Rust [IronRDP](https://github.com/Devolutions/IronRDP) library. Nothing else to install.
 
 - **One-click launch** — clicking a connected server brings its window back instead of opening a second one.
+- **Light, Dark & System themes** — switch instantly from the bottom-left theme icon (hover: *"Adjust theme"*); follows macOS appearance in **System** mode and remembers your choice across restarts.
 - **Full screen or windowed, per connection** — full screen gets its own Space (three-finger swipe
   between servers); windowed sessions resize the remote desktop as you drag the window edge.
 - **Multi-monitor** — one remote desktop across two or more selected displays.
@@ -158,6 +159,7 @@ Full Mac docs: [macos/README.md](macos/README.md) · manual test checklist: [mac
 ## 📋 Changelog
 
 ### macOS v1.2.0 (testing phase)
+- **Dark mode & theme switcher** (added on `main` after the `macos-v1.2.0` tag): pick **Light**, **Dark**, or **System** from the new bottom-left theme button (hover: *"Adjust theme"*, matching the size and scale of **+**). Applies across the launcher, dialogs, menus, and About window; follows macOS appearance live in System mode; persists in `settings.json`.
 - Reach Windows-key shortcuts (Win+D, Win+E, Win+R…) from the Mac: new **Session ▸ Command Key Sends Windows Key** option makes ⌘+key send Win+key (⌘Q, ⇧⌘W, ⌃⌘F and ⌘\` still stay with the Mac; use Control for Ctrl+C/V while it is on). The choice is remembered.
 - New **Session ▸ Send Windows Shortcut** menu: Win+D, Win+E, Win+R, Win+X, Win+I, Win+S, Win+A, Win+V, Win+Tab and Win+L, whichever way ⌘ is set.
 

@@ -48,6 +48,10 @@ Desktop client, so this one carries its own, built on the pure-Rust
   Ctrl+C/Ctrl+V while it is on. The setting is remembered between launches.
 - **Launcher parity with Windows** — ✏️ 📋 🗑 on every button, right-click menu, animated drag
   to reorder, always-on-top pin, About/manual, tooltips, and a menu-bar icon.
+- **Light, Dark & System themes** — switch instantly from the bottom-left theme icon
+  (hover: *"Adjust theme"*), sized and styled to match the **+** button. Updates the
+  launcher, dialogs, menus, and About window; follows macOS appearance live in **System**
+  mode; saved in `settings.json`.
 - Works with **Windows** (Network Level Authentication) and **Linux/xrdp** servers, including
   xrdp servers that only offer legacy Standard RDP Security (see [below](#xrdp-selects-standard-rdp-security)).
 
