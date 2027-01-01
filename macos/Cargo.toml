@@ -61,7 +61,7 @@ sha2 = "0.11"
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt"] }
-smallvec = "1"
+smallvec = "2"
 
 [dev-dependencies]
 ironrdp-server = { git = "https://github.com/Devolutions/IronRDP", rev = "da016ce860040c6cb37943cfc857d836735d252c", features = ["helper"] }
